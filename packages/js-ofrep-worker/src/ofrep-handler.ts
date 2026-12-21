@@ -1,11 +1,10 @@
 import { ErrorCode, StandardResolutionReasons } from '@openfeature/core';
-import type { JsonValue } from '@openfeature/core';
+import type { EvaluationContext, JsonValue } from '@openfeature/core';
 import { FlagStore } from './flag-store';
 import {
   toEvaluationContext,
   type OfrepHandlerOptions,
   type OfrepEvaluationRequest,
-  type OfrepBulkEvaluationRequest,
   type OfrepEvaluationSuccess,
   type OfrepEvaluationFailure,
   type OfrepBulkEvaluationSuccess,
@@ -83,6 +82,54 @@ function jsonResponse(data: unknown, status: number, options: { cors?: boolean; 
   return new Response(JSON.stringify(data), { status, headers });
 }
 
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+type ParsedEvaluationRequest =
+  | { ok: true; context: EvaluationContext }
+  | { ok: false; errorCode: 'PARSE_ERROR' | 'INVALID_CONTEXT'; errorDetails: string };
+
+/**
+ * Parse and validate an OFREP evaluation request body.
+ * An empty body is treated as an empty context.
+ */
+async function parseEvaluationRequest(request: Request): Promise<ParsedEvaluationRequest> {
+  let body: unknown = {};
+
+  try {
+    const text = await request.text();
+    if (text) {
+      body = JSON.parse(text);
+    }
+  } catch {
+    return { ok: false, errorCode: 'PARSE_ERROR', errorDetails: 'Invalid JSON in request body' };
+  }
+
+  if (!isPlainObject(body)) {
+    return { ok: false, errorCode: 'PARSE_ERROR', errorDetails: 'Request body must be a JSON object' };
+  }
+
+  const { context } = body as OfrepEvaluationRequest;
+  if (context !== undefined && !isPlainObject(context)) {
+    return { ok: false, errorCode: 'INVALID_CONTEXT', errorDetails: 'context must be a JSON object' };
+  }
+
+  return { ok: true, context: toEvaluationContext(context) };
+}
+
+/**
+ * Decode a percent-encoded flag key from the request path.
+ * Returns null if the encoding is malformed.
+ */
+function decodeFlagKey(encodedKey: string): string | null {
+  try {
+    return decodeURIComponent(encodedKey);
+  } catch {
+    return null;
+  }
+}
+
 /**
  * OFREP request handler for Cloudflare Workers.
  * Handles OFREP API endpoints for flag evaluation.
@@ -129,8 +176,20 @@ export class OfrepHandler {
     }
 
     if (path.startsWith(`${evaluateFlagsPath}/`) && request.method === 'POST') {
-      const flagKey = path.slice(evaluateFlagsPath.length + 1);
-      if (flagKey) {
+      const encodedKey = path.slice(evaluateFlagsPath.length + 1);
+      if (encodedKey) {
+        const flagKey = decodeFlagKey(encodedKey);
+        if (flagKey === null) {
+          return jsonResponse(
+            {
+              key: encodedKey,
+              errorCode: 'PARSE_ERROR',
+              errorDetails: 'Invalid percent-encoding in flag key',
+            },
+            400,
+            { cors: this.cors, corsOrigin: this.corsOrigin },
+          );
+        }
         return this.handleSingleEvaluation(request, flagKey);
       }
     }
@@ -153,27 +212,20 @@ export class OfrepHandler {
    * Handle single flag evaluation: POST /ofrep/v1/evaluate/flags/{key}
    */
   private async handleSingleEvaluation(request: Request, flagKey: string): Promise<Response> {
-    let body: OfrepEvaluationRequest = {};
-
-    try {
-      const text = await request.text();
-      if (text) {
-        body = JSON.parse(text);
-      }
-    } catch {
+    const parsed = await parseEvaluationRequest(request);
+    if (!parsed.ok) {
       return jsonResponse(
         {
           key: flagKey,
-          errorCode: 'PARSE_ERROR',
-          errorDetails: 'Invalid JSON in request body',
+          errorCode: parsed.errorCode,
+          errorDetails: parsed.errorDetails,
         },
         400,
         { cors: this.cors, corsOrigin: this.corsOrigin },
       );
     }
 
-    const context = toEvaluationContext(body.context);
-    const result = this.store.resolveValue(flagKey, context);
+    const result = this.store.resolveValue(flagKey, parsed.context);
 
     // Handle flag not found
     if (result.errorCode === 'FLAG_NOT_FOUND') {
@@ -219,26 +271,19 @@ export class OfrepHandler {
    * Handle bulk flag evaluation: POST /ofrep/v1/evaluate/flags
    */
   private async handleBulkEvaluation(request: Request): Promise<Response> {
-    let body: OfrepBulkEvaluationRequest = {};
-
-    try {
-      const text = await request.text();
-      if (text) {
-        body = JSON.parse(text);
-      }
-    } catch {
+    const parsed = await parseEvaluationRequest(request);
+    if (!parsed.ok) {
       return jsonResponse(
         {
-          errorCode: 'PARSE_ERROR',
-          errorDetails: 'Invalid JSON in request body',
+          errorCode: parsed.errorCode,
+          errorDetails: parsed.errorDetails,
         },
         400,
         { cors: this.cors, corsOrigin: this.corsOrigin },
       );
     }
 
-    const context = toEvaluationContext(body.context);
-    const evaluations = this.store.resolveAll(context);
+    const evaluations = this.store.resolveAll(parsed.context);
 
     const flags: Array<OfrepEvaluationSuccess | OfrepEvaluationFailure> = evaluations.map((evaluation) => {
       if (evaluation.errorCode) {

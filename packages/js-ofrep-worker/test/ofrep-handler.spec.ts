@@ -203,6 +203,70 @@ describe('OfrepHandler', () => {
       expect(body.errorCode).toBe('PARSE_ERROR');
     });
 
+    it.each([
+      ['null', 'null'],
+      ['an array', '[]'],
+      ['a string', '"hello"'],
+      ['a number', '42'],
+    ])('should return 400 PARSE_ERROR when the body is %s', async (_label, rawBody) => {
+      const request = makeRequest('/ofrep/v1/evaluate/flags/simple-boolean', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: rawBody,
+      });
+      const response = await handler.handleRequest(request);
+      expect(response.status).toBe(400);
+
+      const body = await response.json();
+      expect(body.key).toBe('simple-boolean');
+      expect(body.errorCode).toBe('PARSE_ERROR');
+    });
+
+    it.each([
+      ['null', null],
+      ['an array', ['user-1']],
+      ['a string', 'user-1'],
+      ['a number', 42],
+    ])('should return 400 INVALID_CONTEXT when context is %s', async (_label, context) => {
+      const request = postJson('/ofrep/v1/evaluate/flags/simple-boolean', { context });
+      const response = await handler.handleRequest(request);
+      expect(response.status).toBe(400);
+
+      const body = await response.json();
+      expect(body.key).toBe('simple-boolean');
+      expect(body.errorCode).toBe('INVALID_CONTEXT');
+    });
+
+    it('should decode percent-encoded flag keys', async () => {
+      const encodedHandler = new OfrepHandler({
+        staticFlags: {
+          flags: {
+            'my flag/v2': {
+              state: 'ENABLED',
+              variants: { on: true, off: false },
+              defaultVariant: 'on',
+            },
+          },
+        },
+      });
+      const request = postJson(`/ofrep/v1/evaluate/flags/${encodeURIComponent('my flag/v2')}`, {});
+      const response = await encodedHandler.handleRequest(request);
+      expect(response.status).toBe(200);
+
+      const body = await response.json();
+      expect(body.key).toBe('my flag/v2');
+      expect(body.value).toBe(true);
+    });
+
+    it('should return 400 PARSE_ERROR for malformed percent-encoding in the flag key', async () => {
+      const request = postJson('/ofrep/v1/evaluate/flags/bad%E0%A4%A', {});
+      const response = await handler.handleRequest(request);
+      expect(response.status).toBe(400);
+
+      const body = await response.json();
+      expect(body.errorCode).toBe('PARSE_ERROR');
+    });
+
     it('should defer disabled flags to the code default contract', async () => {
       const request = postJson('/ofrep/v1/evaluate/flags/disabled-flag', {});
       const response = await handler.handleRequest(request);
@@ -262,6 +326,28 @@ describe('OfrepHandler', () => {
 
       const body = await response.json();
       expect(body.errorCode).toBe('PARSE_ERROR');
+    });
+
+    it('should return 400 PARSE_ERROR when the bulk body is not an object', async () => {
+      const request = makeRequest('/ofrep/v1/evaluate/flags', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: 'null',
+      });
+      const response = await handler.handleRequest(request);
+      expect(response.status).toBe(400);
+
+      const body = await response.json();
+      expect(body.errorCode).toBe('PARSE_ERROR');
+    });
+
+    it('should return 400 INVALID_CONTEXT when the bulk context is not an object', async () => {
+      const request = postJson('/ofrep/v1/evaluate/flags', { context: 'user-1' });
+      const response = await handler.handleRequest(request);
+      expect(response.status).toBe(400);
+
+      const body = await response.json();
+      expect(body.errorCode).toBe('INVALID_CONTEXT');
     });
 
     it('should include disabled flags as code-default results in bulk responses', async () => {
