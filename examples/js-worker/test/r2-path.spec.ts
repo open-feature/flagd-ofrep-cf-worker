@@ -1,5 +1,5 @@
 import type { Mock } from 'vitest';
-import worker from '../../../examples/js-worker/src/index';
+import worker from '../src/index';
 
 type MockCache = {
   match: Mock<(request: Request) => Promise<Response | undefined>>;
