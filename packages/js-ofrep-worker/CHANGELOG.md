@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.0.10](https://github.com/open-feature/flagd-ofrep-cf-worker/compare/flagd-ofrep-cf-worker-v0.0.9...flagd-ofrep-cf-worker-v0.0.10) (2026-12-24)
+
+
+### 🐛 Bug Fixes
+
+* validate request body and decode flag keys ([#209](https://github.com/open-feature/flagd-ofrep-cf-worker/issues/209)) ([910dd28](https://github.com/open-feature/flagd-ofrep-cf-worker/commit/910dd287ea95624383aa231f203e05ecb0947666))
+
 ## [0.0.9](https://github.com/open-feature/flagd-ofrep-cf-worker/compare/flagd-ofrep-cf-worker-v0.0.8...flagd-ofrep-cf-worker-v0.0.9) (2026-12-21)
 
 
