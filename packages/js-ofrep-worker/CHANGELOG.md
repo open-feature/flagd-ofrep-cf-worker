@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.0.10](https://github.com/open-feature/flagd-ofrep-cf-worker/compare/flagd-ofrep-cf-worker-v0.0.9...flagd-ofrep-cf-worker-v0.0.10) (2026-12-30)
+
+
+### 🐛 Bug Fixes
+
+* validate request body and decode flag keys ([#209](https://github.com/open-feature/flagd-ofrep-cf-worker/issues/209)) ([910dd28](https://github.com/open-feature/flagd-ofrep-cf-worker/commit/910dd287ea95624383aa231f203e05ecb0947666))
+
+
+### 🧹 Chore
+
+* **deps:** update dependency @cloudflare/workers-types to v5.20261223.1 ([#213](https://github.com/open-feature/flagd-ofrep-cf-worker/issues/213)) ([0b1d0b3](https://github.com/open-feature/flagd-ofrep-cf-worker/commit/0b1d0b3120d0dc883b6caa72a991155eae327464))
+
 ## [0.0.9](https://github.com/open-feature/flagd-ofrep-cf-worker/compare/flagd-ofrep-cf-worker-v0.0.8...flagd-ofrep-cf-worker-v0.0.9) (2026-12-21)
 
 
